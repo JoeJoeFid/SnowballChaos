@@ -323,6 +323,21 @@ var ga_taps := 0
 var ga_sw := 0.0
 var ga_fe: Array = []
 var ga_big := false
+var ga_cl: Array = []
+var ga_cln := 0
+var ga_burns := 0
+var ga_cs := -1.0
+var ga_csq := 0
+const GA_LAST := [
+	["MY FAMILY...", "TELL THEM I LOVE THEM!"],
+	["I JUST WANTED TO", "UNDERSTAND HUMANS..."],
+	["WHY WOULD SHE", "DO THIS TO ME?"],
+	["DEAR LORD, SAVE ME..."],
+	["IT WAS ONLY", "ONE TOMATO..."],
+	["I HAD SO MANY SEEDS", "LEFT TO BURY..."],
+	["TELL MY BURROW", "I TRIED."],
+	["I THOUGHT WE", "WERE FRIENDS..."],
+]
 var stats := {}
 var run := {}
 var stats_on := false
@@ -348,6 +363,8 @@ var ddp_tier := 0
 var ddp_hit := false
 var ddp_bodies: Array = []
 var ddp_trees: Array = []
+var ddp_cut := -1.0
+var ddp_cut_done := false
 var demon_pl: AudioStreamPlayer = null
 var adm_n := 0
 var adm_t := -99.0
@@ -1016,6 +1033,12 @@ func setup_shot() -> void:
 					ddp_taps = 50
 					ddp_power = float(parts2[2])
 					ddp_set(6)
+					if shot_path.contains("belt"):
+						ddp_cut_done = true
+						ddp_cut = shot_time
+						shot_time = 0.0
+					else:
+						ddp_cut_done = true
 				if stg == 7:
 					ddp_taps = 44
 					ddp_power = 3.4
@@ -1055,7 +1078,13 @@ func setup_shot() -> void:
 				mouse = (ga_sq[0]["p"] as Vector2) + Vector2(2, -4)
 				var s0 := int(stats.get("squinnie", 0))
 				ga_click()
-				print("clicking it: immolated=", ga_sq.size() == 0, " counted=", int(stats.get("squinnie", 0)) == s0 + 1, " back to full speed=", ga_first == 2)
+				for bi in 4:
+					ga_sq.append({"p": Vector2(100, 100), "to": 0, "eat": false})
+					ga_burn(0)
+				print("the fifth one burned starts its cut scene: ", ga_cs >= 0.0 and ga_burns == 5)
+				await get_tree().create_timer(6.0).timeout
+				print("cut scene over, garden running again: ", ga_cs < 0.0 and ga_stage == 2)
+				print("clicking it: immolated=", ga_sq.size() == 0, " counted=", int(stats.get("squinnie", 0)) == s0 + 5, " back to full speed=", ga_first == 2)
 				mouse = (ga_plants[4]["p"] as Vector2) + Vector2(0, -10)
 				ga_plants[4]["w"] = 0.1
 				ga_click()
@@ -1077,11 +1106,11 @@ func setup_shot() -> void:
 				ga_set(6)
 				autoplay = false
 				ga_keydown(KEY_SPACE)
-				ga_pt = 25.0
+				ga_pt = 35.0
 				ga_e = 0.01
 				while ga_stage == 6:
 					await get_tree().process_frame
-				print("lasting 25s: big finish=", ga_big)
+				print("lasting 35s: big finish=", ga_big, " laundry thrown=", ga_cl.size())
 				while ga_stage != 8:
 					await get_tree().process_frame
 				ga_t = 2.0
@@ -1106,6 +1135,9 @@ func setup_shot() -> void:
 				ga_plants[2]["w"] = 0.0
 				ga_plants[2]["wi"] = 0.7
 				ga_peek = [1.0, 0.0, 1.0, 0.0, 0.0, 1.0]
+				if shot_path.contains("cut"):
+					ga_cs = gv
+					ga_csq = int(gv * 3.0) % GA_LAST.size()
 				ga_goal = 1
 				ga_mp = Vector2(140, 130)
 				if gv >= 12.0:
@@ -1125,6 +1157,9 @@ func setup_shot() -> void:
 				ga_taps = 40
 				ga_pt = gv
 				ga_sw = 3.0
+				for i in 6:
+					ga_cl.append({"p": Vector2(40 + i * 46, 70 + (i % 3) * 40), "v": Vector2(1, 1) if i < 2 else Vector2.ZERO, "r": i * 0.8, "w": 0.0, "k": i % 4, "gy": 300.0, "t": 0.2 if i < 2 else 5.0})
+				ga_cln = 99
 			elif gst >= 7:
 				ga_taps = 150
 				ga_pt = gv
@@ -1927,6 +1962,8 @@ func ga_set(stage: int) -> void:
 		ga_time = 0.0
 		ga_next = 4.0
 		ga_first = 0
+		ga_burns = 0
+		ga_cs = -1.0
 	elif stage == 3:
 		sfx("lose")
 	elif stage == 4:
@@ -1936,12 +1973,14 @@ func ga_set(stage: int) -> void:
 		cstains.clear()
 		ga_fe.clear()
 	elif stage == 6:
+		ga_cl.clear()
+		ga_cln = 0
 		ga_e = 0.6
 		ga_pt = 0.0
 		ga_taps = 0
 		ga_sw = 0.0
 	elif stage == 7:
-		ga_big = ga_pt >= 20.0
+		ga_big = ga_pt >= 30.0
 		stats["hi_pillow"] = maxi(int(stats.get("hi_pillow", 0)), ga_score())
 		tally("pillow_fights")
 		sfx("down")
@@ -1996,6 +2035,13 @@ func ga_burn(i: int) -> void:
 	shake_amp = 2.0
 	if ga_first == 1:
 		ga_first = 2
+	ga_burns += 1
+	if ga_burns % 5 == 0 and not autoplay:
+		# every fifth one gets a moment to itself
+		ga_cs = 0.0
+		ga_csq = (ga_burns / 5 - 1 + randi() % 3) % GA_LAST.size()
+		ga_fx.pop_back()
+		sfx("gasp")
 
 
 func ga_click() -> void:
@@ -2007,6 +2053,10 @@ func ga_click() -> void:
 			if ga_t > 0.4:
 				ga_set(2)
 		2:
+			if ga_cs >= 0.0:
+				if ga_cs > 0.5:
+					ga_cs = -1.0
+				return
 			for i in ga_sq.size():
 				if ((ga_sq[i]["p"] as Vector2) + Vector2(0, -4)).distance_to(mouse) < 14.0:
 					ga_face = 1 if (ga_sq[i]["p"] as Vector2).x > ga_mp.x else -1
@@ -2053,12 +2103,36 @@ func ga_update(dt: float) -> void:
 		if float(ga_fx[i]["t"]) > 6.0:
 			ga_fx.remove_at(i)
 		i -= 1
+	for cl: Dictionary in ga_cl:
+		cl["t"] = float(cl["t"]) + dt
+		if (cl["v"] as Vector2) != Vector2.ZERO:
+			cl["p"] = (cl["p"] as Vector2) + (cl["v"] as Vector2) * dt
+			cl["v"] = (cl["v"] as Vector2) + Vector2(0, 300.0 * dt)
+			cl["r"] = float(cl["r"]) + float(cl["w"]) * dt
+			var cp: Vector2 = cl["p"]
+			if cp.x < 12.0 or cp.x > 308.0:
+				cl["v"] = Vector2(-(cl["v"] as Vector2).x, (cl["v"] as Vector2).y)
+				cl["p"] = Vector2(clampf(cp.x, 12.0, 308.0), cp.y)
+			if (cl["v"] as Vector2).y > 0.0 and cp.y >= float(cl["gy"]):
+				cl["v"] = Vector2.ZERO
 	match ga_stage:
 		0:
 			if ga_t >= 10.2:
 				ga_set(1)
 		2:
-			ga_game(dt * (0.18 if ga_first == 1 else 1.0))
+			if ga_cs >= 0.0:
+				var cw := ga_cs
+				ga_cs += dt
+				if cw < 2.1 and ga_cs >= 2.1:
+					sfx("fire")
+					shake_t = 0.4
+					shake_amp = 2.0
+				if cw < 3.3 and ga_cs >= 3.3:
+					sfx("down")
+				if ga_cs >= 5.0:
+					ga_cs = -1.0
+			else:
+				ga_game(dt * (0.18 if ga_first == 1 else 1.0))
 		4:
 			if ga_t >= 4.0:
 				ga_set(5)
@@ -2070,7 +2144,12 @@ func ga_update(dt: float) -> void:
 				ga_keydown(KEY_SPACE)
 			if ga_taps > 0:
 				ga_pt += dt
-				ga_e -= dt * 0.12 * (1.0 + 0.22 * ga_pt)
+				ga_e -= dt * 0.12 * (1.0 + 0.165 * ga_pt)
+				if ga_pt >= 4.0 + ga_cln * 4.5:
+					# something else comes loose from the laundry
+					ga_cl.append({"p": Vector2(163 + randf_range(-14, 14), 120), "v": Vector2(randf_range(-110, 110), randf_range(-210, -150)), "r": 0.0, "w": randf_range(-7.0, 7.0), "k": ga_cln % 4, "gy": randf_range(140, 206), "t": 0.0})
+					ga_cln += 1
+					sfx("throw")
 				if ga_e <= 0.0:
 					ga_set(7)
 		7:
@@ -2103,7 +2182,7 @@ func ga_game(dt: float) -> void:
 			if float(pl["w"]) >= 1.0:
 				ga_goal = -1
 	# the plants
-	var drain := 0.08 + ga_time * 0.0012
+	var drain := 0.052 + ga_time * 0.0005
 	var done := 0
 	for pi in ga_plants.size():
 		var p2: Dictionary = ga_plants[pi]
@@ -2115,9 +2194,9 @@ func ga_game(dt: float) -> void:
 		p2["w"] = maxf(0.0, float(p2["w"]) - drain * dt)
 		if float(p2["w"]) > 0.2:
 			p2["g"] = minf(1.0, float(p2["g"]) + dt / 58.0)
-			p2["wi"] = maxf(0.0, float(p2["wi"]) - dt * 0.12)
+			p2["wi"] = maxf(0.0, float(p2["wi"]) - dt * 0.2)
 		elif float(p2["w"]) <= 0.0:
-			p2["wi"] = float(p2["wi"]) + dt / 7.0
+			p2["wi"] = float(p2["wi"]) + dt / 15.0
 		if float(p2["wi"]) >= 1.0:
 			ga_won = false
 			ga_set(3)
@@ -2157,8 +2236,8 @@ func ga_game(dt: float) -> void:
 			q["eat"] = false
 		else:
 			q["eat"] = true
-			tp["wi"] = float(tp["wi"]) + dt * 0.13
-			tp["w"] = maxf(0.0, float(tp["w"]) - dt * 0.15)
+			tp["wi"] = float(tp["wi"]) + dt * 0.07
+			tp["w"] = maxf(0.0, float(tp["w"]) - dt * 0.08)
 			if float(tp["g"]) >= 1.0:
 				ga_sq.remove_at(si)
 		si -= 1
@@ -2199,6 +2278,71 @@ func squinnie(at: Vector2, face: float, sc: float, t: float, head_only: bool) ->
 	draw_rect(Rect2(6, -9, 1, 1), c_white)
 	draw_rect(Rect2(9, -7, 1, 1), c_dark)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func squinnie_bones(at: Vector2, sc: float) -> void:
+	draw_set_transform(at.round(), 0.0, Vector2(sc, sc))
+	var bone := Color(0.94, 0.92, 0.84)
+	# tail, spine, ribs, legs
+	for i in 4:
+		draw_rect(Rect2(-13 + i * 2, -5 + (i % 2), 1, 1), bone)
+	draw_rect(Rect2(-7, -6, 11, 1), bone)
+	for i in 4:
+		draw_rect(Rect2(-5 + i * 3, -5, 1, 4), bone)
+	draw_rect(Rect2(-6, -2, 1, 3), bone)
+	draw_rect(Rect2(1, -2, 1, 3), bone)
+	draw_rect(Rect2(-7, 0, 2, 1), bone)
+	draw_rect(Rect2(0, 0, 2, 1), bone)
+	# skull
+	draw_rect(Rect2(3, -10, 6, 6), bone)
+	draw_rect(Rect2(8, -7, 2, 2), bone)
+	draw_rect(Rect2(6, -9, 2, 2), c_dark)
+	draw_rect(Rect2(5, -5, 4, 1), c_dark)
+	draw_rect(Rect2(6, -4, 1, 1), bone)
+	draw_rect(Rect2(8, -4, 1, 1), bone)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+# every fifth squinnie: last words, the fire, and what the fire leaves
+func draw_sq_cut() -> void:
+	var c := ga_cs
+	var gt := Time.get_ticks_msec() / 1000.0
+	draw_rect(Rect2(0, 0, W, H), Color(0.3, 0.5, 0.28))
+	for i in 30:
+		draw_rect(Rect2(fposmod(i * 71.0, 320.0), 150.0 + fposmod(i * 37.0, 70.0), 8, 2), Color(0.24, 0.42, 0.24))
+	draw_rect(Rect2(0, 0, W, 150), Color(0.42, 0.62, 0.5))
+	var zoom := lerpf(2.0, 8.0, smoothstep(0.0, 0.5, c))
+	var at := Vector2(150, 178)
+	oval(at + Vector2(0, 2), 9.0 * zoom, 2.0 * zoom, Color(0, 0, 0, 0.3))
+	var burn := clampf((c - 2.1) / 1.2, 0.0, 1.0)
+	if c < 3.3:
+		squinnie(at + Vector2(roundf(sin(gt * 40.0) * (1.0 + burn * 3.0)), 0), 1.0, zoom, 0.0, false)
+		if burn > 0.0:
+			# going black from the feet up
+			draw_rect(Rect2(at.x - 14.0 * zoom, at.y - 13.0 * zoom * burn, 26.0 * zoom, 13.0 * zoom * burn + 4.0), Color(0.06, 0.04, 0.04, 0.85))
+		if c >= 0.6 and c < 2.1:
+			# one tear
+			var tu := fposmod((c - 0.6) / 0.9, 1.0)
+			draw_rect(Rect2(at.x + 6.0 * zoom, at.y - 7.0 * zoom + tu * 4.0 * zoom, zoom * 0.5, zoom), Color(0.5, 0.8, 1.0))
+	else:
+		squinnie_bones(at, zoom)
+		for i in 5:
+			var sm := fposmod(gt * 0.4 + i * 0.2, 1.0)
+			oval(Vector2(at.x - 30.0 + i * 18.0, at.y - 60.0 - sm * 70.0), 8.0 + sm * 10.0, 6.0 + sm * 8.0, Color(0.2, 0.18, 0.2, 0.5 * (1.0 - sm)))
+	# the fire: licking at first, then everything
+	var fh := 12.0 + clampf(c / 2.1, 0.0, 1.0) * 26.0
+	if c >= 2.1:
+		fh = 190.0 * (1.0 - clampf((c - 3.1) / 0.9, 0.0, 1.0))
+	if fh > 2.0:
+		fire_column(at + Vector2(0, 6), 150.0 if c >= 2.1 else 110.0, fh, gt)
+		flame_row(at + Vector2(0, 8), 190.0, minf(fh, 40.0), gt * 1.3, 2.0)
+	if c >= 0.5 and c < 2.2:
+		bubble(GA_LAST[ga_csq], 196, 70, c_dark)
+	var fl := 1.0 - absf(c - 2.1) / 0.15
+	if fl > 0.0:
+		draw_rect(Rect2(0, 0, W, H), Color(1.0, 0.9, 0.6, fl))
+	draw_rect(Rect2(0, 0, W, 14), Color.BLACK)
+	draw_rect(Rect2(0, H - 14, W, 14), Color.BLACK)
 
 
 func ga_plant(pl: Dictionary, t: float) -> void:
@@ -2289,6 +2433,9 @@ func draw_gard() -> void:
 		txt("GROW ALL SIX TO WIN", 160, 160, c_green, 1, 1)
 		if fmod(t, 0.9) < 0.6:
 			txts("CLICK TO START", 160, 182, c_yellow, 1, 1)
+		return
+	if ga_stage == 2 and ga_cs >= 0.0:
+		draw_sq_cut()
 		return
 	var dead := ga_stage == 3
 	draw_garden_bg(dead)
@@ -2419,6 +2566,40 @@ func gown_demon(at: Vector2, fr: int, face: float, rot: float, sy: float, she: b
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+# Laundry in flight: 0 towel, 1 bra, 2 shirt, 3 undies
+func laundry(at: Vector2, rot: float, kind: int) -> void:
+	draw_set_transform(at.round(), rot, Vector2(2, 2))
+	match kind:
+		0:
+			draw_rect(Rect2(-8, -5, 16, 10), c_dark)
+			draw_rect(Rect2(-7, -4, 14, 8), Color(0.55, 0.8, 1.0))
+			draw_rect(Rect2(-7, -2, 14, 1), c_white)
+			draw_rect(Rect2(-7, 1, 14, 1), c_white)
+		1:
+			oval(Vector2(-4, 0), 4.5, 4.0, c_dark)
+			oval(Vector2(4, 0), 4.5, 4.0, c_dark)
+			oval(Vector2(-4, 0), 3.5, 3.0, Color(1.0, 0.45, 0.7))
+			oval(Vector2(4, 0), 3.5, 3.0, Color(1.0, 0.45, 0.7))
+			draw_rect(Rect2(-1, -1, 2, 1), Color(1.0, 0.45, 0.7))
+			draw_line(Vector2(-7, -2), Vector2(-9, -7), Color(1.0, 0.45, 0.7), 1.0)
+			draw_line(Vector2(7, -2), Vector2(9, -7), Color(1.0, 0.45, 0.7), 1.0)
+		2:
+			draw_rect(Rect2(-9, -6, 18, 5), c_dark)
+			draw_rect(Rect2(-6, -6, 12, 13), c_dark)
+			draw_rect(Rect2(-8, -5, 16, 3), Color(0.4, 0.85, 0.5))
+			draw_rect(Rect2(-5, -5, 10, 11), Color(0.4, 0.85, 0.5))
+			draw_rect(Rect2(-2, -5, 4, 2), c_dark)
+			draw_rect(Rect2(-3, 0, 6, 1), c_white)
+		_:
+			draw_rect(Rect2(-7, -5, 14, 10), c_dark)
+			draw_rect(Rect2(-6, -4, 12, 8), c_white)
+			draw_rect(Rect2(-1, 1, 2, 4), c_dark)
+			draw_rect(Rect2(-6, -4, 12, 1), Color(0.9, 0.2, 0.3))
+			for i in 4:
+				draw_rect(Rect2(-5 + i * 3, -2 + (i % 2) * 2, 2, 2), Color(0.9, 0.2, 0.3))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 func pillow(at: Vector2, rot: float) -> void:
 	draw_set_transform(at.round(), rot, Vector2.ONE)
 	draw_rect(Rect2(-15, -10, 30, 20), c_dark)
@@ -2509,22 +2690,28 @@ func draw_bedroom() -> void:
 			elif t > 0.8:
 				txto("WORN OUT.", 160, 34, c_grey, 2, 1, c_dark)
 				txt("THEY LIE BACK, BREATHE DEEP, AND SLEEP", 160, 56, c_white, 1, 1)
+	for cl: Dictionary in ga_cl:
+		var clp: Vector2 = cl["p"]
+		laundry(clp, float(cl["r"]), int(cl["k"]))
+		if float(cl["t"]) < 0.9:
+			var nm: String = ["TOWEL!", "BRA!", "SHIRT!", "UNDIES!"][int(cl["k"])]
+			txto(nm, clampf(clp.x, 30.0, 290.0), maxf(44.0, clp.y - 22.0), c_yellow, 1, 1, c_dark)
 	for fe: Dictionary in ga_fe:
 		var fp: Vector2 = fe["p"]
 		draw_rect(Rect2(roundf(fp.x), roundf(fp.y), 3, 1), c_white)
 		draw_rect(Rect2(roundf(fp.x) + 1, roundf(fp.y) - 1, 1, 3), Color(0.86, 0.9, 1.0))
 	if ga_stage == 6:
 		draw_rect(Rect2(0, 0, W, 40), Color(0.08, 0.04, 0.12, 0.9))
-		var need := 1.0 + 0.22 * ga_pt
+		var need := 1.0 + 0.165 * ga_pt
 		if ga_taps == 0:
 			txto("PILLOW FIGHT!", 160, 4, Color(1.0, 0.5, 0.8), 2, 1, c_dark)
 			txt("TAP SPACE - SLOWLY AT FIRST", 160, 26, c_white if fmod(t, 0.6) < 0.4 else c_yellow, 1, 1)
 		else:
 			txto("KEEP IT UP!" if need < 4.0 else ("FASTER!" if need < 6.5 else "FASTER!!!"), 160, 3, c_yellow if need < 4.0 else c_red, 2, 1, c_dark)
-			draw_rect(Rect2(60, 23, 200, 11), c_dark)
-			draw_rect(Rect2(61, 24, roundf(198.0 * clampf(ga_e, 0.0, 1.0)), 9), Color(1.0, 0.5, 0.8) if ga_e > 0.3 else c_red)
-			txt("%d" % ga_score(), 316, 25, c_white, 1, 2)
-			txt("%.1f/S" % need, 4, 25, Color(0.6, 0.9, 1.0))
+			draw_rect(Rect2(104, 23, 150, 11), c_dark)
+			draw_rect(Rect2(105, 24, roundf(148.0 * clampf(ga_e, 0.0, 1.0)), 9), Color(1.0, 0.5, 0.8) if ga_e > 0.3 else c_red)
+			txt("SCORE %d" % ga_score(), 316, 25, c_white, 1, 2)
+			txt("NEED %.1f TAPS/S" % need, 4, 25, Color(0.6, 0.9, 1.0))
 	elif ga_stage == 8:
 		draw_rect(Rect2(60, 22, 200, 78), c_dark)
 		draw_rect(Rect2(62, 24, 196, 74), Color(0.14, 0.05, 0.2, 0.96))
@@ -3360,6 +3547,8 @@ func ddp_set(stage: int) -> void:
 		var sc := ddp_taps * ddp_power
 		ddp_tier = 0 if sc < 40.0 else (1 if sc < 100.0 else (2 if sc < 200.0 else 3))
 		ddp_hit = false
+		ddp_cut = -1.0
+		ddp_cut_done = false
 		sfx("go")
 
 
@@ -3544,6 +3733,26 @@ func ddp_update(dt: float) -> void:
 			if ddp_t >= 6.0:
 				ddp_set(6)
 		6:
+			if ddp_cut >= 0.0:
+				# the jump waits while the belt has its moment
+				var cw := ddp_cut
+				ddp_cut += dt
+				ddp_t = was
+				if cw < 0.9 and ddp_cut >= 0.9:
+					sfx("select")
+				if cw < 2.3 and ddp_cut >= 2.3:
+					sfx("hit")
+					sfx("splat")
+					shake_t = 0.25
+					shake_amp = 3.0
+				if ddp_cut >= 4.6:
+					ddp_cut = -1.0
+				return
+			if not ddp_cut_done and ddp_t >= 1.3:
+				ddp_cut_done = true
+				ddp_cut = 0.0
+				sfx("shing")
+				return
 			var dur: float = [1.1, 1.7, 3.4, 6.4][ddp_tier]
 			var land := 1.0 + dur
 			if was < 1.0 and ddp_t >= 1.0:
@@ -3814,7 +4023,131 @@ func draw_ddp() -> void:
 		draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, fo))
 
 
+# One spectator in particular: short red-brown hair and a tight beard of the same.
+func beard_guy(at: Vector2, sc: float, rot: float, hit: float) -> void:
+	draw_set_transform(at, rot, Vector2(sc, sc))
+	var skin := Color(0.96, 0.78, 0.64)
+	var hair := Color(0.55, 0.24, 0.12)
+	draw_rect(Rect2(-14, 12, 28, 16), Color(0.25, 0.4, 0.7))
+	draw_rect(Rect2(-4, 8, 8, 6), skin)
+	oval(Vector2(0, -2), 11.0, 13.0, c_dark)
+	oval(Vector2(0, -2), 10.0, 12.0, skin)
+	# the beard: close to the jaw, neat edges
+	for i in 9:
+		var a := lerpf(0.25, PI - 0.25, i / 8.0)
+		draw_rect(Rect2(cos(a) * 9.0 - 2.0, -2.0 + sin(a) * 11.0 - 2.0, 4, 4), hair)
+	draw_rect(Rect2(-5, 3, 10, 2), hair)
+	draw_rect(Rect2(-10, -6, 2, 7), hair)
+	draw_rect(Rect2(8, -6, 2, 7), hair)
+	oval(Vector2(0, -11), 10.0, 5.0, hair)
+	draw_rect(Rect2(-10, -11, 20, 3), hair)
+	if hit <= 0.0:
+		# watching the jump, mouth open
+		draw_rect(Rect2(-6, -6, 4, 4), c_white)
+		draw_rect(Rect2(2, -6, 4, 4), c_white)
+		draw_rect(Rect2(-5, -6, 2, 2), c_dark)
+		draw_rect(Rect2(3, -6, 2, 2), c_dark)
+		draw_rect(Rect2(-2, 5, 4, 3), Color(0.4, 0.1, 0.12))
+	else:
+		draw_rect(Rect2(-7, -5, 5, 1), c_dark)
+		draw_rect(Rect2(-6, -6, 1, 1), c_dark)
+		draw_rect(Rect2(2, -5, 5, 1), c_dark)
+		draw_rect(Rect2(6, -6, 1, 1), c_dark)
+		# the mouth goes with the cheek
+		draw_rect(Rect2(1, 5, 7, 2), Color(0.4, 0.1, 0.12))
+		draw_rect(Rect2(6, 4, 3, 4), Color(0.4, 0.1, 0.12))
+		# and the cheek keeps the stripe
+		draw_rect(Rect2(-9, -1, 9, 3), Color(0.95, 0.4, 0.4, minf(1.0, hit * 2.0)))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func belt_strip(pts: PackedVector2Array, wd: float) -> void:
+	draw_polyline(pts, c_dark, wd + 2.0)
+	draw_polyline(pts, Color(0.45, 0.27, 0.14), wd)
+	for i in range(1, pts.size() - 1):
+		draw_rect(Rect2(pts[i].x - 1, pts[i].y - 1, 2, 2), Color(0.2, 0.12, 0.08))
+
+
+func draw_belt_cut() -> void:
+	var c := ddp_cut
+	var gt := Time.get_ticks_msec() / 1000.0
+	if c < 1.7:
+		# 1. his waist, mid-air: the buckle gives up
+		draw_rect(Rect2(0, 0, W, H), Color(0.45, 0.7, 0.95))
+		for i in 14:
+			var ly := fposmod(i * 37.0 + c * 40.0, 224.0)
+			draw_rect(Rect2(fposmod(i * 71.0, 300.0), ly, 2, 22), Color(1, 1, 1, 0.35))
+		draw_set_transform(Vector2(150.0, 250.0 - c * 8.0), 0.0, Vector2(6, 6))
+		draw_texture_rect_region(tex_meph, Rect2(-26, -52, 64, 56), Rect2(7 * 64, 112, 64, 56))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var wy := 176.0 - c * 8.0
+		var pop := clampf((c - 0.9) / 0.8, 0.0, 1.0)
+		if pop <= 0.0:
+			belt_strip(PackedVector2Array([Vector2(92, wy), Vector2(150, wy + 3), Vector2(216, wy)]), 9.0)
+			draw_rect(Rect2(142, wy - 5, 18, 16), c_dark)
+			draw_rect(Rect2(144, wy - 3, 14, 12), Color(1.0, 0.82, 0.2))
+			draw_rect(Rect2(148, wy + 1, 6, 4), c_dark)
+		else:
+			# off it comes, uncoiling to the right
+			var pts := PackedVector2Array()
+			for i in 9:
+				var u := i / 8.0
+				pts.append(Vector2(lerpf(150.0, 150.0 + pop * 190.0, u), wy + sin(u * PI * 2.0 + c * 6.0) * 14.0 * pop - u * pop * 40.0))
+			belt_strip(pts, 9.0)
+			var tip := pts[8]
+			draw_rect(Rect2(tip.x - 8, tip.y - 8, 18, 16), c_dark)
+			draw_rect(Rect2(tip.x - 6, tip.y - 6, 14, 12), Color(1.0, 0.82, 0.2))
+			draw_rect(Rect2(tip.x - 2, tip.y - 2, 6, 4), c_dark)
+			if pop < 0.4:
+				txto("PING!", 176, wy - 40, c_yellow, 2, 1, c_dark)
+		sparkles(Vector2(150, 230), 6.0, gt, 20)
+	else:
+		# 2. the stands: one face, one belt
+		var d := c - 1.7
+		var hit_t := 0.6
+		draw_rect(Rect2(0, 0, W, H), Color(0.3, 0.32, 0.4))
+		for r in 3:
+			for i in 9:
+				var cc: Color = [Color(0.9, 0.3, 0.3), Color(0.3, 0.6, 0.9), Color(0.95, 0.85, 0.3), Color(0.4, 0.8, 0.5)][(i + r) % 4]
+				draw_rect(Rect2(i * 40 - 10 + (r % 2) * 20, 30 + r * 60, 30, 44), cc.darkened(0.5))
+				draw_rect(Rect2(i * 40 - 4 + (r % 2) * 20, 12 + r * 60, 18, 18), Color(0.97, 0.82, 0.7).darkened(0.45))
+		var rec := clampf((d - hit_t) / 1.9, 0.0, 1.0)
+		var ease := 1.0 - (1.0 - rec) * (1.0 - rec)
+		# the slow recoil, off to the side
+		var gp := Vector2(176.0 + ease * 74.0, 122.0 - sin(ease * PI) * 12.0)
+		beard_guy(gp, 5.0, ease * 0.7, d - hit_t)
+		if d >= hit_t:
+			for i in 7:
+				# what left his mouth
+				var sv := Vector2.from_angle(-0.5 + i * 0.22) * (30.0 + i * 9.0) * ease
+				draw_rect(Rect2(gp.x + 30.0 + sv.x, gp.y + 20.0 + sv.y + ease * ease * 30.0, 3, 3), Color(0.8, 0.92, 1.0, 1.0 - rec))
+		var bu := clampf(d / hit_t, 0.0, 1.0)
+		var bx := lerpf(-40.0, 150.0, bu) if d < hit_t else 150.0 - (d - hit_t) * 26.0
+		var by := 122.0 + (0.0 if d < hit_t else (d - hit_t) * (d - hit_t) * 30.0)
+		var bp := PackedVector2Array()
+		for i in 8:
+			var u2 := i / 7.0
+			bp.append(Vector2(bx - 150.0 + u2 * 150.0, by + sin(u2 * PI * 2.0 + c * 5.0) * 12.0 * (1.0 - u2 * 0.6)))
+		belt_strip(bp, 12.0)
+		draw_rect(Rect2(bx - 10, by - 12, 24, 22), c_dark)
+		draw_rect(Rect2(bx - 8, by - 10, 20, 18), Color(1.0, 0.82, 0.2))
+		draw_rect(Rect2(bx - 3, by - 4, 9, 6), c_dark)
+		var fl := 1.0 - absf(d - hit_t) / 0.12
+		if fl > 0.0:
+			draw_rect(Rect2(0, 0, W, H), Color(1, 1, 1, 0.7 * fl))
+		if d >= hit_t and d < hit_t + 1.1:
+			txto("THWAP", 120, 44.0 - (d - hit_t) * 10.0, c_yellow, 4, 1, c_dark)
+	draw_rect(Rect2(0, 0, W, 18), Color.BLACK)
+	draw_rect(Rect2(0, H - 18, W, 18), Color.BLACK)
+	if int(gt * 3.0) % 2 == 0:
+		txt("SLOW MOTION", 316, 6, c_red, 1, 2)
+	draw_rect(Rect2(246, 7, 4, 4), c_red)
+
+
 func draw_track() -> void:
+	if ddp_stage == 6 and ddp_cut >= 0.0:
+		draw_belt_cut()
+		return
 	var t := ddp_t
 	var gt := Time.get_ticks_msec() / 1000.0
 	var dur: float = [1.1, 1.7, 3.4, 6.4][ddp_tier]
